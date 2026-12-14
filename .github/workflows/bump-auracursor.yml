@@ -1,0 +1,157 @@
+name: Bump AuraCursor Cask
+
+on:
+  repository_dispatch:
+    types:
+      - auracursor-release
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Homebrew Cask CSV version (e.g. 0.2,1)"
+        required: true
+        type: string
+      tag:
+        description: "Optional Git release tag (e.g. v0.2-b1)"
+        required: false
+        type: string
+        default: ""
+      sha256:
+        description: "64-char lowercase hexadecimal SHA-256 of AuraCursor-*-macos.zip"
+        required: true
+        type: string
+      notarized:
+        description: "Whether the release archive is Apple-notarized & stapled (true/false)"
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+# Serial queue without canceling in-flight pushes so back-to-back dispatches never drop a release.
+# Note: Commits pushed with GITHUB_TOKEN intentionally do not trigger downstream `push` workflows,
+# which prevents infinite CI loops; therefore full `brew style` and `brew audit` checks run inline below.
+concurrency:
+  group: bump-auracursor
+  cancel-in-progress: false
+
+jobs:
+  bump:
+    name: Update, Audit & Commit Casks/auracursor.rb
+    runs-on: macos-15
+    timeout-minutes: 20
+    env:
+      HOMEBREW_NO_AUTO_UPDATE: "1"
+      HOMEBREW_GITHUB_API_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Ensure Homebrew 7+ compatibility
+        run: |
+          set -euo pipefail
+          BREW_VER="$(brew --version | head -n 1 | awk '{print $2}')"
+          BREW_MAJOR="${BREW_VER%%.*}"
+          if [[ "$BREW_MAJOR" =~ ^[0-9]+$ ]] && (( BREW_MAJOR < 7 )); then
+            brew update
+          fi
+
+      - name: Validate payload & update Casks/auracursor.rb
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          DISPATCH_VERSION: ${{ github.event.client_payload.version }}
+          DISPATCH_TAG: ${{ github.event.client_payload.tag }}
+          DISPATCH_SHA256: ${{ github.event.client_payload.sha256 }}
+          DISPATCH_NOTARIZED: ${{ github.event.client_payload.notarized }}
+          INPUT_VERSION: ${{ inputs.version }}
+          INPUT_TAG: ${{ inputs.tag }}
+          INPUT_SHA256: ${{ inputs.sha256 }}
+          INPUT_NOTARIZED: ${{ inputs.notarized }}
+        run: |
+          set -euo pipefail
+          if [[ "$EVENT_NAME" == "repository_dispatch" ]]; then
+            TARGET_VERSION="${DISPATCH_VERSION:-}"
+            TARGET_TAG="${DISPATCH_TAG:-}"
+            TARGET_SHA256="${DISPATCH_SHA256:-}"
+            RAW_NOTARIZED="${DISPATCH_NOTARIZED:-false}"
+          else
+            TARGET_VERSION="${INPUT_VERSION:-}"
+            TARGET_TAG="${INPUT_TAG:-}"
+            TARGET_SHA256="${INPUT_SHA256:-}"
+            RAW_NOTARIZED="${INPUT_NOTARIZED:-false}"
+          fi
+
+          # Normalize boolean representation strictly
+          case "${RAW_NOTARIZED}" in
+            true|True|TRUE|1) TARGET_NOTARIZED="true" ;;
+            false|False|FALSE|0|"") TARGET_NOTARIZED="false" ;;
+            *)
+              echo "Error: Invalid notarized value." >&2
+              exit 1
+              ;;
+          esac
+
+          if [[ ! "$TARGET_VERSION" =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?,[0-9]+$ ]]; then
+            echo "Error: Invalid version format (expected X.Y,Z)." >&2
+            exit 1
+          fi
+
+          if [[ ! "$TARGET_SHA256" =~ ^[0-9a-f]{64}$ ]]; then
+            echo "Error: Invalid sha256 format (expected 64 lowercase hex chars)." >&2
+            exit 1
+          fi
+
+          EXPECTED_TAG="v${TARGET_VERSION%,*}-b${TARGET_VERSION#*,}"
+          if [[ -n "$TARGET_TAG" && "$TARGET_TAG" != "$EXPECTED_TAG" ]]; then
+            echo "Error: Tag '${TARGET_TAG}' does not match version '${TARGET_VERSION}' (expected '${EXPECTED_TAG}')." >&2
+            exit 1
+          fi
+
+          ./scripts/update-cask.sh \
+            --version "$TARGET_VERSION" \
+            --sha256 "$TARGET_SHA256" \
+            --notarized "$TARGET_NOTARIZED"
+
+          {
+            echo "EXPECTED_TAG=${EXPECTED_TAG}"
+            echo "TARGET_VERSION=${TARGET_VERSION}"
+            echo "TARGET_NOTARIZED=${TARGET_NOTARIZED}"
+          } >> "$GITHUB_ENV"
+
+      - name: Verify updated Cask with brew style & online audit
+        run: |
+          set -euo pipefail
+          BREW_REPO="$(brew --repository)"
+          TAP_DIR="$BREW_REPO/Library/Taps/jingyao152/homebrew-tap"
+          rm -rf "$TAP_DIR"
+          mkdir -p "$TAP_DIR"
+          rsync -a --exclude='.git' ./ "$TAP_DIR/"
+          git -C "$TAP_DIR" init -q -b main
+          git -C "$TAP_DIR" config user.name "homebrew-tap-bot"
+          git -C "$TAP_DIR" config user.email "homebrew-tap-bot@users.noreply.github.com"
+          git -C "$TAP_DIR" add -A
+          git -C "$TAP_DIR" commit -q -m "audit snapshot"
+
+          if brew trust --help >/dev/null 2>&1; then
+            brew trust --tap jingyao152/tap
+          fi
+
+          brew style jingyao152/tap
+          brew audit --cask --online jingyao152/tap/auracursor
+
+      - name: Commit & push Cask update if changed
+        run: |
+          set -euo pipefail
+          if git diff --quiet -- Casks/auracursor.rb; then
+            echo "Casks/auracursor.rb is already up to date for ${EXPECTED_TAG}; skipping commit."
+            exit 0
+          fi
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Casks/auracursor.rb
+          git commit -m "chore(cask): bump auracursor to ${EXPECTED_TAG} (${TARGET_VERSION}, notarized=${TARGET_NOTARIZED})"
+          git push origin HEAD:main
