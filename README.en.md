@@ -47,7 +47,7 @@ brew uninstall --zap --cask auracursor
 
 | Cask | Current Version | System Requirement | Description |
 | :--- | :--- | :--- | :--- |
-| `auracursor` | `0.2,1` (`v0.2-b1`) | macOS 15.0 Sequoia+ | Offline native cursor studio for Windows, Cape, Xcursor, and SVG packs |
+| `auracursor` | `0.2,2` (`v0.2-b2`) | macOS 15.0 Sequoia+ | Offline native cursor studio for Windows, Cape, Xcursor, and SVG packs |
 
 ## Maintenance & Automated Sync
 
@@ -58,7 +58,7 @@ brew uninstall --zap --cask auracursor
    ./scripts/update-cask.sh --self-test
 
    # Update version and SHA-256 (pass --notarized true once Apple notarization is enabled)
-   ./scripts/update-cask.sh --version "0.2,1" --sha256 "<64-char-lowercase-sha256>" --notarized false
+   ./scripts/update-cask.sh --version "0.2,2" --sha256 "<64-char-lowercase-sha256>" --notarized false
    ```
 
 ## License

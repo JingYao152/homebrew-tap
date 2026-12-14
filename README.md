@@ -47,7 +47,7 @@ brew uninstall --zap --cask auracursor
 
 | Cask | 当前版本 | 系统要求 | 说明 |
 | :--- | :--- | :--- | :--- |
-| `auracursor` | `0.2,1`（`v0.2-b1`） | macOS 15.0 Sequoia+ | 原生离线 macOS 光标工作室（中英双语版） |
+| `auracursor` | `0.2,2`（`v0.2-b2`） | macOS 15.0 Sequoia+ | 原生离线 macOS 光标工作室（中英双语版） |
 
 ## 维护与自动化同步机制
 
@@ -58,7 +58,7 @@ brew uninstall --zap --cask auracursor
    ./scripts/update-cask.sh --self-test
 
    # 更新版本号与 SHA-256（正式启用 Apple 公证后传 --notarized true 自动移除未公证 caveats）
-   ./scripts/update-cask.sh --version "0.2,1" --sha256 "<64位纯小写SHA256>" --notarized false
+   ./scripts/update-cask.sh --version "0.2,2" --sha256 "<64位纯小写SHA256>" --notarized false
    ```
 
 ## 开源协议
