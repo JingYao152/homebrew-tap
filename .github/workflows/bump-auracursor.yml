@@ -144,7 +144,8 @@ jobs:
             brew trust --tap jingyao152/tap
           fi
 
-          brew style jingyao152/tap
+          shellcheck ./scripts/update-cask.sh
+          brew style jingyao152/tap/auracursor
           HOMEBREW_SIMULATE_MACOS_ON_LINUX=1 brew audit --cask --os=sequoia --arch=all jingyao152/tap/auracursor
 
       - name: Commit & push Cask update if changed
