@@ -187,8 +187,15 @@ run_self_test()
 
   local sha_a="aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
   local sha_b="bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+  local orig_ver orig_sha orig_notarized="true"
+  orig_ver="$(sed -nE 's/^[[:space:]]*version[[:space:]]+"([^"]+)".*/\1/p' "${CASK_FILE}" | head -n 1)"
+  orig_sha="$(sed -nE 's/^[[:space:]]*sha256[[:space:]]+"([^"]+)".*/\1/p' "${CASK_FILE}" | head -n 1)"
+  if grep -Fq 'caveats <<~EOS' "${CASK_FILE}"
+  then
+    orig_notarized="false"
+  fi
 
-  # 1. Round-trip false -> true -> false with Ruby syntax & whitespace assertions
+  # 1. Round-trip false -> true -> baseline with Ruby syntax & whitespace assertions
   "${SCRIPT_PATH}" --cask-file "${sample_file}" --version "0.3,1" --sha256 "${sha_a}" --notarized false
   grep -Fq 'version "0.3,1"' "${sample_file}"
   grep -Fq "sha256 \"${sha_a}\"" "${sample_file}"
@@ -205,9 +212,9 @@ run_self_test()
   fi
   passed=$((passed + 1))
 
-  "${SCRIPT_PATH}" --cask-file "${sample_file}" --version "0.2,1" --sha256 "14760dd96d43188c2e12df89376ecad40078b347a90c43a8b64c83d2047b763b" --notarized false
+  "${SCRIPT_PATH}" --cask-file "${sample_file}" --version "${orig_ver}" --sha256 "${orig_sha}" --notarized "${orig_notarized}"
   cmp -s "${CASK_FILE}" "${sample_file}" || {
-    echo "[SELF-TEST FAIL] Round-trip false -> true -> false did not reproduce byte-identical baseline Cask" >&2
+    echo "[SELF-TEST FAIL] Round-trip did not reproduce byte-identical baseline Cask" >&2
     diff -u "${CASK_FILE}" "${sample_file}" >&2
     exit 1
   }
