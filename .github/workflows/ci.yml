@@ -18,20 +18,25 @@ concurrency:
 
 jobs:
   audit-cask:
-    name: macOS 15 Homebrew Style, Online Audit & Livecheck
-    runs-on: macos-15
-    timeout-minutes: 20
+    name: Homebrew Style, Cask Audit, Livecheck & Archive Verification
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
     env:
       HOMEBREW_NO_AUTO_UPDATE: "1"
+      HOMEBREW_SIMULATE_MACOS_ON_LINUX: "1"
       HOMEBREW_GITHUB_API_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Ensure Homebrew 7+ compatibility
+      - name: Configure Homebrew & ensure v7+ compatibility
         run: |
           set -euo pipefail
+          if [[ -x /home/linuxbrew/.linuxbrew/bin/brew ]]; then
+            echo "/home/linuxbrew/.linuxbrew/bin" >> "$GITHUB_PATH"
+            export PATH="/home/linuxbrew/.linuxbrew/bin:$PATH"
+          fi
           BREW_VER="$(brew --version | head -n 1 | awk '{print $2}')"
           BREW_MAJOR="${BREW_VER%%.*}"
           echo "Detected Homebrew ${BREW_VER}"
@@ -43,7 +48,10 @@ jobs:
       - name: Run update-cask.sh offline self-test
         run: ./scripts/update-cask.sh --self-test
 
-      - name: Mount real Tap copy & run brew style, online audit, and livecheck
+      - name: Verify live GitHub Release archive, Info.plist & Universal Mach-O
+        run: /usr/bin/python3 ./scripts/verify-cask-archive.py Casks/auracursor.rb
+
+      - name: Mount real Tap copy & run brew style, Sequoia Cask audit, and livecheck
         run: |
           set -euo pipefail
           BREW_REPO="$(brew --repository)"
@@ -63,5 +71,5 @@ jobs:
           fi
 
           brew style jingyao152/tap
-          brew audit --cask --online jingyao152/tap/auracursor
+          brew audit --cask --os=sequoia --arch=all jingyao152/tap/auracursor
           brew livecheck --cask jingyao152/tap/auracursor

@@ -173,7 +173,12 @@ except Exception:
     raise
 PY
 
-  ruby -c "${target_file}" >/dev/null
+  if command -v ruby >/dev/null 2>&1
+  then
+    ruby -c "${target_file}" >/dev/null
+  else
+    brew ruby -e 'RubyVM::InstructionSequence.compile_file(ARGV[0])' "${target_file}" >/dev/null
+  fi
 }
 
 run_self_test()

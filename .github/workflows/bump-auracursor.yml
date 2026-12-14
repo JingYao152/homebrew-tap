@@ -38,10 +38,11 @@ concurrency:
 jobs:
   bump:
     name: Update, Audit & Commit Casks/auracursor.rb
-    runs-on: macos-15
-    timeout-minutes: 20
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
     env:
       HOMEBREW_NO_AUTO_UPDATE: "1"
+      HOMEBREW_SIMULATE_MACOS_ON_LINUX: "1"
       HOMEBREW_GITHUB_API_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
     steps:
@@ -50,9 +51,13 @@ jobs:
         with:
           ref: main
 
-      - name: Ensure Homebrew 7+ compatibility
+      - name: Configure Homebrew & ensure v7+ compatibility
         run: |
           set -euo pipefail
+          if [[ -x /home/linuxbrew/.linuxbrew/bin/brew ]]; then
+            echo "/home/linuxbrew/.linuxbrew/bin" >> "$GITHUB_PATH"
+            export PATH="/home/linuxbrew/.linuxbrew/bin:$PATH"
+          fi
           BREW_VER="$(brew --version | head -n 1 | awk '{print $2}')"
           BREW_MAJOR="${BREW_VER%%.*}"
           if [[ "$BREW_MAJOR" =~ ^[0-9]+$ ]] && (( BREW_MAJOR < 7 )); then
@@ -121,9 +126,10 @@ jobs:
             echo "TARGET_NOTARIZED=${TARGET_NOTARIZED}"
           } >> "$GITHUB_ENV"
 
-      - name: Verify updated Cask with brew style & online audit
+      - name: Verify updated Cask with archive verifier, brew style & Sequoia audit
         run: |
           set -euo pipefail
+          /usr/bin/python3 ./scripts/verify-cask-archive.py Casks/auracursor.rb
           BREW_REPO="$(brew --repository)"
           TAP_DIR="$BREW_REPO/Library/Taps/jingyao152/homebrew-tap"
           rm -rf "$TAP_DIR"
@@ -140,7 +146,7 @@ jobs:
           fi
 
           brew style jingyao152/tap
-          brew audit --cask --online jingyao152/tap/auracursor
+          brew audit --cask --os=sequoia --arch=all jingyao152/tap/auracursor
 
       - name: Commit & push Cask update if changed
         run: |
